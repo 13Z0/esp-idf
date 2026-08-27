@@ -1852,6 +1852,7 @@ typedef void (*transfer_complete_cb)(esp_err_t err, int socket, void *arg);
  * @return
  *  - ESP_OK                    : On successful
  *  - ESP_FAIL                  : Socket errors occurs
+ *  - ESP_ERR_INVALID_SIZE      : max_len is too small to fit the entire payload
  *  - ESP_ERR_INVALID_STATE     : Handshake was already done beforehand
  *  - ESP_ERR_INVALID_ARG       : Argument is invalid (null or non-WebSocket)
  */

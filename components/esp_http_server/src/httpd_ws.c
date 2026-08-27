@@ -670,6 +670,9 @@ esp_err_t httpd_ws_recv_frame(httpd_req_t *req, httpd_ws_frame_t *frame, size_t 
             return ESP_OK;
         }
         ESP_LOGW(TAG, LOG_FMT("WS Message too long"));
+        /* The payload is still queued in the socket. Fail the connection
+         * (RFC 6455 §7.4.1, close code 1009) so the session is torn down. */
+        httpd_ws_fail_connection(req, HTTPD_WS_CLOSE_CODE_TOO_BIG);
         return ESP_ERR_INVALID_SIZE;
     }
 
