@@ -87,6 +87,7 @@ generate_build_child_pipeline:
     - idf-ci --debug --config "gitlab.build_enabled_toolchains=['clang']"
       --config "gitlab.test_enabled_toolchains=['clang']"
       gitlab build-child-pipeline
+      -p components/freertos/test_apps/task_self_delete
       -p tools/test_apps/system/clang_build_test
     - shuf test_related_apps.txt -o test_related_apps.txt
     - shuf non_test_related_apps.txt -o non_test_related_apps.txt
