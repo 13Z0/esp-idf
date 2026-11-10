@@ -1,6 +1,7 @@
 idf_component_register(SRCS "test_socks_transport.cpp" "test_websocket_transport.cpp"
                         REQUIRES tcp_transport mocked_transport
                         INCLUDE_DIRS "$ENV{IDF_PATH}/tools"
+                        PRIV_INCLUDE_DIRS "../../private_include"
                         WHOLE_ARCHIVE)
 
 idf_component_get_property(lwip_component lwip COMPONENT_LIB)
