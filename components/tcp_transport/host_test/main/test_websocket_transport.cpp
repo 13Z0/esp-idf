@@ -744,6 +744,24 @@ TEST_CASE("WebSocket Transport fragmented messages", "[fragmentation]")
         REQUIRE(std::string(buffer, 2) == "ok");
     }
 
+    SECTION("Masked server frame fails the connection") {
+        // RFC 6455 Section 5.1: servers must not mask; the client must close the connection
+        set_server_stream({
+            0x81, 0x84, 0x01, 0x02, 0x03, 0x04,         // TEXT, FIN=1, MASK=1, length 4, masking key
+            'T' ^ 0x01, 'e' ^ 0x02, 's' ^ 0x03, 't' ^ 0x04,
+        });
+        REQUIRE(esp_transport_connect(websocket_transport.get(), host, port, timeout) == 0);
+
+        std::array<char, 16> small;
+        small.fill(0x42);
+        REQUIRE(esp_transport_read(websocket_transport.get(), small.data(), 1, timeout) < 0);
+        for (char c : small) {
+            REQUIRE(c == 0x42);                         // nothing written into the caller's buffer
+        }
+        REQUIRE(s_close_calls == 1);
+        REQUIRE(esp_transport_read(websocket_transport.get(), buffer, sizeof(buffer), timeout) < 0);
+    }
+
     SECTION("Reconnect clears an unfinished fragmented message") {
         set_server_stream({
             0x01, 0x01, 'a',            // TEXT, FIN=0
