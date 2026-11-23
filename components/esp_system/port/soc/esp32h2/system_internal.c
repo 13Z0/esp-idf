@@ -82,6 +82,8 @@ void esp_system_reset_modules_on_exit(void)
     SET_PERI_REG_MASK(PCR_RSA_CONF_REG, PCR_RSA_RST_EN);
     CLEAR_PERI_REG_MASK(PCR_ECDSA_CONF_REG, PCR_ECDSA_RST_EN);
     CLEAR_PERI_REG_MASK(PCR_RSA_CONF_REG, PCR_RSA_RST_EN);
+
+    CLEAR_PERI_REG_MASK(PCR_RSA_PD_CTRL_REG, PCR_RSA_MEM_FORCE_PD);
 #endif // !CONFIG_SECURE_ENABLE_TEE
 
     // UART's sclk is controlled in the PCR register and does not reset with the UART module. The ROM missed enabling
