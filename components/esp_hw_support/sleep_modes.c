@@ -27,6 +27,7 @@
 #include "esp_private/sleep_retention.h"
 #include "esp_private/io_mux.h"
 #include "esp_private/critical_section.h"
+#include "esp_private/esp_cache_private.h"
 #include "esp_log.h"
 #include "esp_newlib.h"
 #include "esp_timer.h"
@@ -1425,6 +1426,13 @@ esp_err_t esp_light_sleep_start(void)
 #endif
 
 #if !CONFIG_FREERTOS_UNICORE
+#if SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE
+    /* Take the msync lock before stalling or preparing the other core, so it is never
+     * stopped inside esp_cache_msync() while the sleep path writes back the whole
+     * L1 D-Cache. Released on the wakeup path below, after the other core.
+     */
+    esp_cache_sync_ops_enter_critical_section();
+#endif
 #if CONFIG_PM_ESP_SLEEP_POWER_DOWN_CPU && SOC_PM_CPU_RETENTION_BY_SW
     sleep_smp_cpu_sleep_prepare();
 #else
@@ -1633,6 +1641,9 @@ esp_err_t esp_light_sleep_start(void)
     // Configure WDT to use livelock workaround timeout after releasing other CPU
     esp_int_wdt_livelock_workaround(true);
 #endif
+#endif
+#if SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE
+    esp_cache_sync_ops_exit_critical_section();
 #endif
 #endif
 
