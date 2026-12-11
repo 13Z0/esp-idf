@@ -144,6 +144,7 @@ def test_function_tracing_jtag(openocd_dut: 'OpenOCD', idf_path: str, dut: IdfDu
     _test_function_tracing_jtag(openocd_dut, idf_path, dut)
 
 
+@pytest.mark.disable_test(targets=['esp32h21', 'esp32h4'], reason='lack of runners')
 @pytest.mark.usb_serial_jtag
 @idf_parametrize('config', ['jtag'], indirect=['config'])
 @idf_parametrize(
