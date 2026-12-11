@@ -51,6 +51,7 @@ def test_ram_loadable_app(dut: IdfDut) -> None:
     indirect=True,
 )
 @idf_parametrize('target', ['esp32p4', 'esp32c5'], indirect=['target'])
+@pytest.mark.disable_test(targets=['esp32p4'], reason='p4 rev3 migration')  # TODO: IDF-14370
 def test_ram_loadable_app_with_ram_app_runner(dut: IdfDut) -> None:
     dut.expect('spi_flash: detected chip', timeout=10)
     dut.expect('Time since boot: 3 seconds...', timeout=30)
@@ -65,6 +66,7 @@ def test_ram_loadable_app_with_ram_app_runner(dut: IdfDut) -> None:
     indirect=True,
 )
 @idf_parametrize('target', ['esp32p4', 'esp32c5'], indirect=['target'])
+@pytest.mark.disable_test(targets=['esp32p4'], reason='p4 rev3 migration')  # TODO: IDF-14370
 def test_pure_ram_loadable_app_with_ram_app_runner(dut: IdfDut) -> None:
     dut.expect('main_task: Calling app_main()', timeout=10)
     dut.expect('Time since boot: 3 seconds...', timeout=10)
