@@ -1,7 +1,5 @@
-# SPDX-FileCopyrightText: 2022-2025 Espressif Systems (Shanghai) CO LTD
+# SPDX-FileCopyrightText: 2022-2026 Espressif Systems (Shanghai) CO LTD
 # SPDX-License-Identifier: Unlicense OR CC0-1.0
-from pytest_embedded_idf.utils import idf_parametrize
-
 """
 Test case for iperf example.
 
@@ -17,14 +15,16 @@ The test env wifi_iperf do need the following config::
     pc_nic: "eth1"
 
 """
+
 import os
-from typing import Callable
+from collections.abc import Callable
 
 import pytest
 from common_test_methods import get_env_config_variable
 from common_test_methods import get_host_ip_by_interface
 from idf_iperf_test_util import IperfUtility
 from pytest_embedded import Dut
+from pytest_embedded_idf.utils import idf_parametrize
 
 # configurations
 RETRY_COUNT_FOR_BEST_PERFORMANCE = 2
@@ -34,7 +34,7 @@ NO_BANDWIDTH_LIMIT = -1  # iperf send bandwidth is not limited
 BEST_PERFORMANCE_CONFIG = '99'
 
 
-@pytest.mark.temp_skip_ci(targets=['esp32s2', 'esp32c3', 'esp32s3'], reason='lack of runners (run only for ESP32)')
+@pytest.mark.disable_test(targets=['esp32s2', 'esp32c3', 'esp32s3'], reason='lack of runners (run only for ESP32)')
 @pytest.mark.timeout(1200)
 @pytest.mark.wifi_iperf
 @pytest.mark.parametrize('config', [BEST_PERFORMANCE_CONFIG], indirect=True)
@@ -80,12 +80,12 @@ def test_wifi_throughput_basic(
     # 4. log performance and compare with pass standard
     for throughput_type in test_result:
         log_performance(
-            '{}_throughput'.format(throughput_type),
-            '{:.02f} Mbps'.format(test_result[throughput_type].get_best_throughput()),
+            f'{throughput_type}_throughput',
+            f'{test_result[throughput_type].get_best_throughput():.02f} Mbps',
         )
 
     # do check after logging, otherwise test will exit immediately if check fail, some performance can't be logged.
     for throughput_type in test_result:
         check_performance(
-            '{}_throughput'.format(throughput_type), test_result[throughput_type].get_best_throughput(), dut.target
+            f'{throughput_type}_throughput', test_result[throughput_type].get_best_throughput(), dut.target
         )

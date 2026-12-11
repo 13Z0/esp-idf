@@ -12,8 +12,6 @@ from _pytest.python import Function
 from dynamic_pipelines.constants import KNOWN_GENERATE_TEST_CHILD_PIPELINE_WARNINGS_FILEPATH
 from idf_ci import IdfPytestPlugin
 from idf_ci import PytestCase
-from idf_ci.idf_pytest.plugin import IDF_CI_PYTEST_DEBUG_INFO_KEY
-from idf_ci_utils import to_list
 from pytest_embedded.utils import find_by_suffix
 
 from .constants import REV_MARKERS
@@ -41,49 +39,6 @@ def requires_elf_or_map(case: PytestCase) -> bool:
             return True
 
     return False
-
-
-def skipped_targets(item: Function) -> set[str]:
-    def _get_temp_markers_disabled_targets(marker_name: str) -> set[str]:
-        temp_marker = item.get_closest_marker(marker_name)
-
-        if not temp_marker:
-            return set()
-
-        # temp markers should always use keyword arguments `targets` and `reason`
-        if not temp_marker.kwargs.get('targets') or not temp_marker.kwargs.get('reason'):
-            raise ValueError(
-                f'`{marker_name}` should always use keyword arguments `targets` and `reason`. '  # noqa: W604
-                f'For example: '
-                f'`@pytest.mark.{marker_name}(targets=["esp32"], reason="IDF-xxxx, will fix it ASAP")`'
-            )
-
-        return set(to_list(temp_marker.kwargs['targets']))
-
-    _count = IdfLocalPlugin.get_param(item, 'count', 1)
-
-    def normalize_targets(target: str) -> str:
-        targets = target.split(',')
-        if len(targets) == 1:
-            return ','.join(targets * _count)
-        if len(targets) != _count:
-            raise ValueError(
-                f"Invalid target format: '{target}'. "
-                f'Expected a single target or exactly {_count} values separated by commas.'
-                f'len({targets}) != {_count}'
-            )
-        return target
-
-    temp_skip_ci_targets = set(normalize_targets(_t) for _t in _get_temp_markers_disabled_targets('temp_skip_ci'))
-    temp_skip_targets = set(normalize_targets(_t) for _t in _get_temp_markers_disabled_targets('temp_skip'))
-
-    # in CI we skip the union of `temp_skip` and `temp_skip_ci`
-    if os.getenv('CI_JOB_ID'):
-        _skip_targets = temp_skip_ci_targets.union(temp_skip_targets)
-    else:  # we use `temp_skip` locally
-        _skip_targets = temp_skip_targets
-
-    return _skip_targets
 
 
 class IdfLocalPlugin:
@@ -114,11 +69,6 @@ class IdfLocalPlugin:
             case = IdfPytestPlugin.get_case_by_item(item)
             if not case:
                 deselected_items.append(item)
-                continue
-
-            if case.target_selector in skipped_targets(item):
-                deselected_items.append(item)
-                item.stash[IDF_CI_PYTEST_DEBUG_INFO_KEY] = 'skipped by temp_skip markers'
                 continue
 
             if not case.env_markers and 'host_test' not in case.all_markers:

@@ -879,7 +879,7 @@ def iram_reg1_write_violation(dut: PanicTestDut, test_func_name: str) -> None:
 
 
 @pytest.mark.generic
-@pytest.mark.temp_skip_ci(targets=['esp32h21'], reason='lack of runners')
+@pytest.mark.disable_test(targets=['esp32h21'], reason='lack of runners')
 @idf_parametrize('config, target', CONFIGS_MEMPROT_IDRAM, indirect=['config', 'target'])
 def test_iram_reg1_write_violation(dut: PanicTestDut, test_func_name: str) -> None:
     iram_reg1_write_violation(dut, test_func_name)
@@ -923,7 +923,7 @@ def iram_reg_write_violation(dut: PanicTestDut, test_func_name: str) -> None:
 
 
 @pytest.mark.generic
-@pytest.mark.temp_skip_ci(targets=['esp32h21'], reason='lack of runners')
+@pytest.mark.disable_test(targets=['esp32h21'], reason='lack of runners')
 @idf_parametrize('config, target', CONFIGS_MEMPROT_IDRAM, indirect=['config', 'target'])
 def test_iram_reg2_write_violation(dut: PanicTestDut, test_func_name: str) -> None:
     iram_reg_write_violation(dut, test_func_name)
@@ -960,7 +960,7 @@ def iram_reg3_write_violation(dut: PanicTestDut, test_func_name: str) -> None:
 
 
 @pytest.mark.generic
-@pytest.mark.temp_skip_ci(targets=['esp32h21'], reason='lack of runners')
+@pytest.mark.disable_test(targets=['esp32h21'], reason='lack of runners')
 @idf_parametrize('config, target', CONFIGS_MEMPROT_IDRAM, indirect=['config', 'target'])
 def test_iram_reg3_write_violation(dut: PanicTestDut, test_func_name: str) -> None:
     iram_reg_write_violation(dut, test_func_name)
@@ -997,7 +997,7 @@ def iram_reg4_write_violation(dut: PanicTestDut, test_func_name: str) -> None:
 
 
 @pytest.mark.generic
-@pytest.mark.temp_skip_ci(targets=['esp32h21'], reason='lack of runners')
+@pytest.mark.disable_test(targets=['esp32h21'], reason='lack of runners')
 # TODO: IDF-6820: ESP32-S2 / ESP32-S3 -> Fix incorrect panic reason: Unhandled debug exception
 # ESP32-S3: the DBUS-alias write to IRAM text is not trapped by the PMS (IBUS-only monitor, TRM 15.3.2)
 @idf_parametrize(
@@ -1038,7 +1038,7 @@ def dram_reg1_execute_violation(dut: PanicTestDut, test_func_name: str) -> None:
 
 
 @pytest.mark.generic
-@pytest.mark.temp_skip_ci(targets=['esp32h21'], reason='lack of runners')
+@pytest.mark.disable_test(targets=['esp32h21'], reason='lack of runners')
 # TODO: IDF-6820: ESP32-S2 / ESP32-S3 -> Fix multiple panic reasons in different runs
 # On ESP32-S3 the DRAM execute cases race: the fetch raises InstructionFetchError and the cache's
 # MMU entry fault interrupt at about the same time. IRAM writes raise no CPU exception (PMS
@@ -1082,7 +1082,7 @@ def dram_reg2_execute_violation(dut: PanicTestDut, test_func_name: str) -> None:
 
 
 @pytest.mark.generic
-@pytest.mark.temp_skip_ci(targets=['esp32h21'], reason='lack of runners')
+@pytest.mark.disable_test(targets=['esp32h21'], reason='lack of runners')
 # TODO: IDF-6820: ESP32-S2 / ESP32-S3 -> Fix multiple panic reasons in different runs
 # See test_dram_reg1_execute_violation for why the DRAM execute cases race on ESP32-S3.
 @idf_parametrize(
@@ -1104,7 +1104,7 @@ def test_non_cache_dram_reg2_execute_violation(dut: PanicTestDut, test_func_name
 
 
 @pytest.mark.generic
-@pytest.mark.temp_skip_ci(targets=['esp32h21'], reason='lack of runners')
+@pytest.mark.disable_test(targets=['esp32h21'], reason='lack of runners')
 @idf_parametrize('config, target', CONFIGS_MEMPROT_RTC_FAST_MEM, indirect=['config', 'target'])
 def test_rtc_fast_reg1_execute_violation(dut: PanicTestDut, test_func_name: str) -> None:
     dut.run_test_func(test_func_name)
@@ -1113,7 +1113,7 @@ def test_rtc_fast_reg1_execute_violation(dut: PanicTestDut, test_func_name: str)
 
 
 @pytest.mark.generic
-@pytest.mark.temp_skip(
+@pytest.mark.disable_test(
     targets=['esp32c5', 'esp32c6', 'esp32h2', 'esp32p4', 'esp32h21'],
     reason='Not a violation condition, no PMS peripheral cases',
 )
@@ -1143,7 +1143,7 @@ def test_rtc_fast_reg2_execute_violation(dut: PanicTestDut, test_func_name: str)
 
 
 @pytest.mark.generic
-@pytest.mark.temp_skip_ci(targets=['esp32h21'], reason='lack of runners')
+@pytest.mark.disable_test(targets=['esp32h21'], reason='lack of runners')
 # TODO: IDF-6820: ESP32-S2 / ESP32-S3 -> Fix multiple panic reasons in different runs
 # On ESP32-S3 the PMS answers a rejected fetch with zeros, so an IllegalInstruction may race the
 # PMS interrupt.
@@ -1235,7 +1235,7 @@ def irom_reg_write_violation(dut: PanicTestDut, test_func_name: str) -> None:
 
 
 @pytest.mark.generic
-@pytest.mark.temp_skip_ci(targets=['esp32h21'], reason='lack of runners')
+@pytest.mark.disable_test(targets=['esp32h21'], reason='lack of runners')
 @idf_parametrize('config, target', CONFIGS_MEMPROT_FLASH_IDROM, indirect=['config', 'target'])
 def test_irom_reg_write_violation(dut: PanicTestDut, test_func_name: str) -> None:
     irom_reg_write_violation(dut, test_func_name)
@@ -1256,7 +1256,7 @@ def irom_mask_reg_write_violation(dut: PanicTestDut, test_func_name: str) -> Non
 
 
 @pytest.mark.generic
-@pytest.mark.temp_skip_ci(targets=['esp32h21'], reason='lack of runners')
+@pytest.mark.disable_test(targets=['esp32h21'], reason='lack of runners')
 @idf_parametrize('config, target', CONFIGS_MEMPROT_FLASH_IDROM, indirect=['config', 'target'])
 def test_irom_mask_reg_write_violation(dut: PanicTestDut, test_func_name: str) -> None:
     irom_mask_reg_write_violation(dut, test_func_name)
@@ -1277,7 +1277,7 @@ def drom_mask_reg_write_violation(dut: PanicTestDut, test_func_name: str) -> Non
 
 
 @pytest.mark.generic
-@pytest.mark.temp_skip_ci(targets=['esp32h21'], reason='lack of runners')
+@pytest.mark.disable_test(targets=['esp32h21'], reason='lack of runners')
 @idf_parametrize('config, target', CONFIGS_MEMPROT_FLASH_IDROM, indirect=['config', 'target'])
 def test_drom_mask_reg_write_violation(dut: PanicTestDut, test_func_name: str) -> None:
     drom_mask_reg_write_violation(dut, test_func_name)
@@ -1291,7 +1291,7 @@ def drom_reg_write_violation(dut: PanicTestDut, test_func_name: str) -> None:
 
 
 @pytest.mark.generic
-@pytest.mark.temp_skip_ci(targets=['esp32h21'], reason='lack of runners')
+@pytest.mark.disable_test(targets=['esp32h21'], reason='lack of runners')
 @idf_parametrize('config, target', CONFIGS_MEMPROT_FLASH_IDROM, indirect=['config', 'target'])
 def test_drom_reg_write_violation(dut: PanicTestDut, test_func_name: str) -> None:
     drom_reg_write_violation(dut, test_func_name)
@@ -1312,7 +1312,7 @@ def drom_reg_execute_violation(dut: PanicTestDut, test_func_name: str) -> None:
 
 
 @pytest.mark.generic
-@pytest.mark.temp_skip_ci(targets=['esp32h21'], reason='lack of runners')
+@pytest.mark.disable_test(targets=['esp32h21'], reason='lack of runners')
 @idf_parametrize('config, target', CONFIGS_MEMPROT_FLASH_IDROM, indirect=['config', 'target'])
 def test_drom_reg_execute_violation(dut: PanicTestDut, test_func_name: str) -> None:
     drom_reg_execute_violation(dut, test_func_name)
@@ -1446,7 +1446,7 @@ def test_rtc_fast_text_write_violation_core1(dut: PanicTestDut, test_func_name: 
 
 
 @pytest.mark.generic
-@pytest.mark.temp_skip_ci(targets=['esp32h21'], reason='lack of runners')
+@pytest.mark.disable_test(targets=['esp32h21'], reason='lack of runners')
 @idf_parametrize('config, target', CONFIGS_MEMPROT_INVALID_REGION_PROTECTION_USING_PMA, indirect=['config', 'target'])
 def test_invalid_memory_region_write_violation(dut: PanicTestDut, test_func_name: str) -> None:
     dut.run_test_func(test_func_name)
@@ -1456,7 +1456,7 @@ def test_invalid_memory_region_write_violation(dut: PanicTestDut, test_func_name
 
 
 @pytest.mark.generic
-@pytest.mark.temp_skip_ci(targets=['esp32h21'], reason='lack of runners')
+@pytest.mark.disable_test(targets=['esp32h21'], reason='lack of runners')
 @idf_parametrize('config, target', CONFIGS_MEMPROT_INVALID_REGION_PROTECTION_USING_PMA, indirect=['config', 'target'])
 def test_invalid_memory_region_execute_violation(dut: PanicTestDut, test_func_name: str) -> None:
     dut.run_test_func(test_func_name)
