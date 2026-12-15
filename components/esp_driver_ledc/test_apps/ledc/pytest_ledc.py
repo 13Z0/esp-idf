@@ -6,7 +6,10 @@ from pytest_embedded_idf.utils import idf_parametrize
 from pytest_embedded_idf.utils import soc_filtered_targets
 
 
-@pytest.mark.temp_skip_ci(targets=['esp32s3'], reason='skip due to duplication with test_ledc_psram')
+@pytest.mark.disable_test(
+    targets=['esp32s3', 'esp32p4'],
+    reason='esp32s3: skip due to duplication with test_ledc_psram; esp32p4: p4 rev3 migration (TODO: IDF-14398)',
+)
 @pytest.mark.generic
 @pytest.mark.parametrize(
     'config',
@@ -64,7 +67,10 @@ def test_ledc_psram(dut: IdfDut) -> None:
     dut.run_all_single_board_cases(reset=True)
 
 
-@pytest.mark.temp_skip_ci(targets=['esp32s3'], reason='s3 multi device runner has no psram')
+@pytest.mark.disable_test(
+    targets=['esp32s3', 'esp32p4'],
+    reason='esp32s3: s3 multi device runner has no psram; esp32p4: p4 rev3 migration (TODO: IDF-14398)',
+)
 @pytest.mark.generic_multi_device
 @pytest.mark.parametrize(
     'count, config',

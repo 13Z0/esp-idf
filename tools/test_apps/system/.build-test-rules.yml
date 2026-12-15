@@ -31,24 +31,12 @@ tools/test_apps/system/eh_frame:
     - if: IDF_TARGET in ["esp32", "esp32s2", "esp32s3", "linux"]
       reason: Only relevant for riscv targets
 
-tools/test_apps/system/esp_intr_dump:
-
 tools/test_apps/system/flash_auto_suspend_iram_reduction:
   disable:
     - if: SOC_SPI_MEM_SUPPORT_AUTO_SUSPEND != 1
       reason: Targets do not support auto-suspend
     - if: CONFIG_NAME == "esp32s3_low_iram" and IDF_TARGET != "esp32s3"
       reason: Only ESP32-S3 has the ICACHE_1 IRAM region below SOC_DIRAM_IRAM_LOW
-  disable_test:
-    - if: IDF_TARGET == "esp32h2"
-      temporary: true
-      reason: flash clock lose in startup  # TODO: IDF-15212
-    - if: IDF_TARGET == "esp32h21"
-      temporary: true
-      reason: lack of runners  # TODO: IDF-16185
-    - if: IDF_TARGET == "esp32h4"
-      temporary: true
-      reason: lack of runners  # TODO: IDFCI-11111
   depends_components:
     - esp_hw_support
     - esp_system
@@ -58,20 +46,6 @@ tools/test_apps/system/g0_components:
   enable:
     - if: INCLUDE_DEFAULT == 1 or IDF_TARGET in ["esp32c5", "esp32c61", "esp32h21", "esp32h4"] # preview targets
 
-tools/test_apps/system/g1_components:
-
-tools/test_apps/system/gdb:
-  disable_test:
-    - if: IDF_TARGET in ["esp32p4", "esp32h4", "esp32h21"]
-      temporary: true
-      reason: not supported yet # TODO: IDF-13142
-
-tools/test_apps/system/gdb_loadable_elf:
-  disable_test:
-    - if: IDF_TARGET != "esp32"
-      temporary: true
-      reason: lack of runners
-
 tools/test_apps/system/init_array:
   enable:
     - if: INCLUDE_DEFAULT == 1 or IDF_TARGET == "linux"
@@ -80,11 +54,6 @@ tools/test_apps/system/init_array:
     - esp_system
   depends_filepatterns:
     - tools/tools.json
-
-tools/test_apps/system/log:
-  disable_test:
-    - if: IDF_TARGET not in ["esp32", "esp32c3"]
-      reason: test only on esp32 and c3 as other targets are similar
 
 tools/test_apps/system/longjmp_test:
   enable:

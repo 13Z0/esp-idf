@@ -5,6 +5,10 @@ from pytest_embedded import Dut
 from pytest_embedded_idf.utils import idf_parametrize
 
 
+@pytest.mark.disable_test(
+    'IDF_TARGET not in ["esp32", "esp32c3"]',
+    reason='should be sufficient to test on one Xtensa and one RISC-V target',
+)
 @pytest.mark.generic
 @pytest.mark.parametrize(
     'config',

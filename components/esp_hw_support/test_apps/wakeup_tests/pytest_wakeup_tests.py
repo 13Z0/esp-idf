@@ -138,6 +138,7 @@ def test_rtcio_deepsleep(dut: tuple[IdfDut, IdfDut]) -> None:
             wakee.expect(f'io_wakeup_num = {gpio_num}', timeout=10)
 
 
+@pytest.mark.disable_test(targets=['esp32c61', 'esp32h21', 'esp32h4'], reason='lack of runners')
 @pytest.mark.generic_multi_device
 @pytest.mark.parametrize('count', [2], indirect=True)
 @pytest.mark.parametrize('config', TEST_CONFIGS, indirect=True)

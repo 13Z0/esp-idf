@@ -28,42 +28,27 @@ examples/storage/generic_partition_bdl:
     - esp_driver_sdmmc
     - esp_driver_sdspi
     - esp_driver_spi
-  disable_test:
-    - if: IDF_TARGET != "esp32"
-      reason: only one target needed
 
 examples/storage/partition_api/partition_find:
   depends_components:
     - *common_components
     - esp_partition
-  disable_test:
-    - if: IDF_TARGET not in ["esp32", "esp32c3"]
-      reason: only one target per arch needed
 
 examples/storage/partition_api/partition_mmap:
   depends_components:
     - *common_components
     - esp_partition
-  disable_test:
-    - if: IDF_TARGET not in ["esp32", "esp32c3"]
-      reason: only one target per arch needed
 
 examples/storage/partition_api/partition_ops:
   depends_components:
     - *common_components
     - esp_partition
     - spi_flash
-  disable_test:
-    - if: IDF_TARGET not in ["esp32", "esp32c3"]
-      reason: only one target per arch needed
 
 examples/storage/parttool:
   depends_components:
     - *common_components
     - partition_table
-  disable_test:
-    - if: IDF_TARGET != "esp32"
-      reason: only one target needed
 
 examples/storage/perf_benchmark:
   depends_components:
@@ -90,10 +75,6 @@ examples/storage/sd_card/sdmmc:
     - esp_driver_sdmmc
   disable:
     - if: SOC_SDMMC_HOST_SUPPORTED != 1
-  disable_test:
-    - if: IDF_TARGET not in ["esp32", "esp32p4"]
-      temporary: true
-      reason: lack of runners
 
 examples/storage/sd_card/sdspi:
   depends_components:
@@ -104,27 +85,17 @@ examples/storage/sd_card/sdspi:
     - esp_driver_sdspi
   disable:
     - if: SOC_GPSPI_SUPPORTED != 1
-  disable_test:
-    - if: IDF_TARGET not in ["esp32", "esp32s3", "esp32c3", "esp32c5", "esp32p4"]
-      reason: needs special runner, select few typical targets for testing
 
 examples/storage/semihost_vfs:
   depends_components:
     - *common_components
     - vfs
-  disable_test:
-    - if: IDF_TARGET not in ["esp32"]
-      temporary: true
-      reason: lack of runners
 
 examples/storage/spiffs:
   depends_components:
     - *common_components
     - spiffs
     - vfs
-  disable_test:
-    - if: IDF_TARGET not in ["esp32", "esp32c3"]
-      reason: only one target per arch needed
 
 examples/storage/spiffsgen:
   depends_components:
@@ -132,9 +103,6 @@ examples/storage/spiffsgen:
     - spiffs
     - vfs
     - mbedtls
-  disable_test:
-    - if: IDF_TARGET != "esp32"
-      reason: only one target needed
 
 examples/storage/wear_levelling:
   depends_components:
@@ -142,6 +110,3 @@ examples/storage/wear_levelling:
     - vfs
     - wear_levelling
     - fatfs
-  disable_test:
-    - if: IDF_TARGET not in ["esp32", "esp32c3"]
-      reason: only one target per arch needed

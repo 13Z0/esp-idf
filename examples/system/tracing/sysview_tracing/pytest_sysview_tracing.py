@@ -176,6 +176,10 @@ def test_sysview_tracing_uart(dut: IdfDut) -> None:
     _test_sysview_tracing_uart(dut)
 
 
+@pytest.mark.disable_test(
+    targets=['esp32h21', 'esp32h4'],
+    reason='not supported yet # TODO: OCD-1082 (esp32h21), OCD-1136 (esp32h4)',
+)
 @pytest.mark.usb_serial_jtag
 @idf_parametrize('target', soc_filtered_targets('SOC_USB_SERIAL_JTAG_SUPPORTED == 1'), indirect=['target'])
 @pytest.mark.parametrize('config', [pytest.param('sysview_usj')], indirect=True)
