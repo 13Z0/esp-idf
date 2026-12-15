@@ -132,6 +132,11 @@ __attribute__((always_inline)) static inline uint32_t efuse_ll_get_ocode(void)
     return EFUSE.rd_sys_part1_data4.ocode;
 }
 
+__attribute__((always_inline)) static inline uint32_t efuse_ll_get_sec_dpa_level(void)
+{
+    return EFUSE.rd_repeat_data2.sec_dpa_level;
+}
+
 /******************* eFuse control functions *************************/
 
 __attribute__((always_inline)) static inline bool efuse_ll_get_read_cmd(void)
