@@ -70,6 +70,9 @@ list(APPEND srcs "common/esp_app_desc_tee.c")
 # Newlib syscalls stub implementation
 list(APPEND srcs "common/syscall_stubs.c")
 
+# Keep the ROM function-pointer globals shared with the REE under TEE control
+list(APPEND srcs "common/esp_tee_rom_guard.c")
+
 idf_component_register(SRCS ${srcs}
                        INCLUDE_DIRS ${include})
 
