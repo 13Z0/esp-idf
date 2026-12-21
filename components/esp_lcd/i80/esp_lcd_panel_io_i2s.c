@@ -171,7 +171,7 @@ esp_err_t esp_lcd_new_i80_bus(const esp_lcd_i80_bus_config_t *bus_config, esp_lc
     i2s_ll_tx_select_std_slot(bus->hal.dev, I2S_STD_SLOT_BOTH, true); // copy mono
     bus->bus_width = bus_config->bus_width;
     i2s_ll_tx_enable_right_first(bus->hal.dev, true);
-#if I2S_LL_SUPPORT(DMA_EQUAL)
+#if I2S_LL_SUPPORT_DMA_EQUAL
     i2s_ll_tx_enable_dma_equal(bus->hal.dev, true);
 #endif
     // enable trans done interrupt
