@@ -329,22 +329,20 @@ def _ninja_failures(lines: list[str]) -> str:
     return '\n'.join(blocks)
 
 
-def _idf_py_hints(lines: list[str]) -> str:
+def _stdout_hints(lines: list[str]) -> list[str]:
     """Return the hints from idf.py stdout outside failed steps, each with its continuation lines.
 
     In interactive mode, as in the flash step of idf.py flash, idf.py prints a hint right after
     the line it matched, so the hint can be inside a failed step. Such a hint is returned with
-    the step by _ninja_failures(). The hints are cut to HINTS_CHARS.
+    the step by _ninja_failures().
     """
-    # A hint takes the lines after it up to the next HINT_END_RE line, and those can be any output.
-    HINTS_CHARS = 3000
     # Most hints come at the end, but the component manager prints one amid CMake's output,
     # on the line of the dots it prints for the components it solved.
     HINT_START_RE = re.compile(r'\.*HINT: ')
     HINT_END_RE = re.compile(r'\[\d+/\d+\] |FAILED: |ninja: |-- ')
     # A failed step runs from its FAILED line to ninja's next line.
     STEP_END_RE = re.compile(r'\[\d+/\d+\] |ninja: ')
-    hints = []
+    hints: list[str] = []
     in_hint = False
     in_step = False
     for line in lines:
@@ -359,7 +357,42 @@ def _idf_py_hints(lines: list[str]) -> str:
             in_hint = False
         if in_hint:
             hints.append(line)
-    text = _cut_long_lines(hints)
+    return hints
+
+
+def _split_stderr_hints(lines: list[str]) -> tuple[list[str], list[str]]:
+    """Separate idf.py HINT: blocks from the rest of stderr so tail() does not drop errors for hints.
+
+    RunTool writes idf.py hints to stderr with yellow_print() after the tool's own stderr and
+    right before FatalError. Leaving a multi-line hint at the end of stderr lets it eat into
+    STDERR_CHARS and push out the start of the error.
+    """
+    # A hint runs until idf.py's trailing '<tool> failed with exit code N' line (with or without
+    # 'ERROR: ') or the start of another stderr diagnostic (as in interactive mode).
+    HINT_END_RE = re.compile(
+        r'ERROR: |WARNING: |CMake (?:Error|Warning)|Traceback |A fatal error occurred:'
+        r'|ninja: |FAILED: |.+ failed with exit code -?\d+$'
+    )
+    stderr_lines: list[str] = []
+    hint_lines: list[str] = []
+    in_hint = False
+    for line in lines:
+        if line.startswith('HINT: '):
+            in_hint = True
+        elif in_hint and HINT_END_RE.match(line):
+            in_hint = False
+        if in_hint:
+            hint_lines.append(line)
+        else:
+            stderr_lines.append(line)
+    return stderr_lines, hint_lines
+
+
+def _format_hints(hints: list[str]) -> str:
+    """Shorten collected hint lines to IDF_PY_LINE_CHARS per line and HINTS_CHARS total."""
+    # A hint takes the lines after it up to the next end marker, and those can be any output.
+    HINTS_CHARS = 3000
+    text = _cut_long_lines(hints).rstrip('\n')
     if len(text) > HINTS_CHARS:
         cut = text.rfind('\n', 0, HINTS_CHARS)
         text = f'{text[:cut]}\n[...truncated...]'
@@ -492,16 +525,17 @@ def idf_py_failure_output(result: subprocess.CompletedProcess[str]) -> str:
 
     Returns, each part only if present:
     - shortened failed ninja steps from stdout,
-    - hints idf.py printed on stdout outside the failed steps,
-    - stderr, where CMake, esptool and Make report errors, with every line cut to IDF_PY_LINE_CHARS
-      and then cut to its last STDERR_CHARS characters,
+    - hints idf.py printed on stdout or stderr outside the failed steps,
+    - the rest of stderr, where CMake, esptool and Make report errors, with every line cut to
+      IDF_PY_LINE_CHARS and then cut to its last STDERR_CHARS characters,
     - a closing note naming the idf.py log files that hold the full output.
     If none is present, returns a line with idf.py's exit code.
     """
     # A Python tool run several times can print the same traceback each time.
     STDERR_CHARS = 3000
-    # idf.py's last stderr line is 'ERROR: ninja failed with exit code 1, output of the
-    # command is in the <stderr log> and <stdout log>'. The paths move to the closing note.
+    # idf.py's last stderr line is '<tool> failed with exit code 1, output of the
+    # command is in the <stderr log> and <stdout log>' (with or without 'ERROR: ').
+    # The paths move to the closing note.
     LOG_FILES_RE = re.compile(
         r', output of the command is in the (?P<stderr>.+idf_py_stderr_output_\d+)'
         r' and (?P<stdout>.+idf_py_stdout_output_\d+)$'
@@ -509,19 +543,24 @@ def idf_py_failure_output(result: subprocess.CompletedProcess[str]) -> str:
     # With FORCE_COLOR or TTY_COMPATIBLE in the environment, idf.py colours its own lines,
     # such as 'HINT:' and 'ERROR:', even though its output is captured.
     ANSI_ESCAPE_RE = re.compile(r'\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])')
+    # yellow_print() writes '\x1b[0;33mHINT: ...' without a leading newline; if the tool's
+    # stderr lacked a final newline, preserve that boundary before stripping ANSI codes.
+    STDERR_HINT_JOIN_RE = re.compile(r'([^\n])\x1B\[[0-9;]*m(?=HINT:)')
     lines = ANSI_ESCAPE_RE.sub('', decode_stream(result.stdout)).splitlines()
+    raw_stderr = STDERR_HINT_JOIN_RE.sub(r'\1\n', decode_stream(result.stderr))
+    stderr = ANSI_ESCAPE_RE.sub('', raw_stderr).strip()
+    if log_files := LOG_FILES_RE.search(stderr):
+        # Leaves '<tool> failed with exit code 1' (or 'ERROR: <tool> failed with exit code 1').
+        stderr = stderr[: log_files.start()]
+    stderr_lines, stderr_hints = _split_stderr_hints(stderr.splitlines())
     parts = []
     if failures := _ninja_failures(lines):
         parts.append(f'Failed build steps:\n{failures}')
-    if hints := _idf_py_hints(lines):
+    if hints := _format_hints(_stdout_hints(lines) + stderr_hints):
         parts.append(hints)
-    stderr = ANSI_ESCAPE_RE.sub('', decode_stream(result.stderr)).strip()
-    if log_files := LOG_FILES_RE.search(stderr):
-        # Leaves 'ERROR: ninja failed with exit code 1'.
-        stderr = stderr[: log_files.start()]
-    if stderr:
+    if stderr_text := tail(_cut_long_lines(stderr_lines), STDERR_CHARS):
         # Lines are cut first, so that one long line cannot push out the error printed before it.
-        parts.append(f'idf.py stderr:\n{tail(_cut_long_lines(stderr.splitlines()), STDERR_CHARS)}')
+        parts.append(f'idf.py stderr:\n{stderr_text}')
     if log_files:
         parts.append(
             'If the output above does not explain the failure, the full idf.py output is in '

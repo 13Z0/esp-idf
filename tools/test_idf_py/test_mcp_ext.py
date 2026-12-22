@@ -521,9 +521,23 @@ _HINT = (
     'provided by esp_wifi component(s).\n'
     'To fix this, add esp_wifi to PRIV_REQUIRES list of idf_component_register call.\n'
 )
+_MISSING_COMPONENT_HINT = (
+    "HINT: The component 'no_such_component' could not be found. This could be because: component name was "
+    'misspelled, the component was not added to the build, the component has been moved to the IDF component '
+    'manager, the component has been removed and refactored into some other component or the component may not '
+    'be supported by the selected target.\n'
+    "Please look out for component in 'https://components.espressif.com' and add using 'idf.py add-dependency' "
+    'command.\n'
+    'Refer to the migration guide for more details about moved components.\n'
+    'Refer to the build-system guide for more details about how components are found and included in the build.\n'
+)
 _NINJA_ERROR = 'ERROR: ninja failed with exit code 1'
 _NINJA_STDERR = (
     f'{_NINJA_ERROR}, output of the command is in the '
+    '/proj/build/log/idf_py_stderr_output_42 and /proj/build/log/idf_py_stdout_output_42'
+)
+_CMAKE_FATAL_STDERR = (
+    'cmake failed with exit code 1, output of the command is in the '
     '/proj/build/log/idf_py_stderr_output_42 and /proj/build/log/idf_py_stdout_output_42'
 )
 _LOG_FILES_NOTE = (
@@ -832,6 +846,70 @@ class TestIdfPyFailureOutput:
         assert 'line 0 after the hint' in result
         assert 'line 299 after the hint' not in result
         assert '[...truncated...]' in result
+
+    @pytest.mark.parametrize('sep', ['\n', ''], ids=['newline', 'no_trailing_newline'])
+    def test_stderr_hint_does_not_push_out_cmake_error(
+        self, mcp_ext: tuple[types.ModuleType, _MockMCPServer], sep: str
+    ) -> None:
+        # RunTool prints idf.py hints to stderr with yellow_print() right before FatalError.
+        # A 640-char hint at the end of a ~2.7 KB CMake error must not push out the error line,
+        # even when the tool's stderr had no trailing newline before yellow_print().
+        mod, _ = mcp_ext
+        cmake_error = (
+            'CMake Error at /opt/esp-idf/tools/cmake/build.cmake:619 (message):\n'
+            "  Failed to resolve component 'no_such_component' required by component 'my_driver': unknown name.\n"
+            'Call Stack (most recent call first):\n'
+            + ''.join(
+                f'  /opt/esp-idf/tools/cmake/component.cmake:{100 + n} (__component_add_dependency_frame_{n:02d})\n'
+                for n in range(31)
+            )
+            + '  CMakeLists.txt:3 (project)'
+        )
+        coloured_hint = f'\x1b[0;33m{_MISSING_COMPONENT_HINT.rstrip()}\x1b[0m\n'
+        stderr = f'{cmake_error}{sep}{coloured_hint}{_CMAKE_FATAL_STDERR}'
+
+        result = mod.idf_py_failure_output(_failed_run('', stderr))
+
+        assert '\x1b' not in result
+        hints_part, stderr_header, stderr_part = result.partition('idf.py stderr:\n')
+        assert stderr_header
+        assert "required by component 'my_driver'" in stderr_part
+        assert 'HINT: ' not in stderr_part
+        assert hints_part == _MISSING_COMPONENT_HINT
+        assert '[...truncated...]' not in result
+        assert result.endswith(f'cmake failed with exit code 1\n{_LOG_FILES_NOTE}')
+
+    def test_long_stderr_hint_is_cut_without_pushing_out_error(
+        self, mcp_ext: tuple[types.ModuleType, _MockMCPServer]
+    ) -> None:
+        mod, _ = mcp_ext
+        cmake_error = (
+            'CMake Error at /opt/esp-idf/tools/cmake/build.cmake:619 (message):\n'
+            "  Failed to resolve component 'no_such_component' required by component 'my_driver': unknown name.\n"
+        )
+        long_hint = _HINT + ''.join(f'line {n} after the hint\n' for n in range(300))
+        signal_stderr = _CMAKE_FATAL_STDERR.replace('exit code 1', 'exit code -9')
+        stderr = f'{cmake_error}{long_hint}{signal_stderr}'
+
+        result = mod.idf_py_failure_output(_failed_run('', stderr))
+
+        hints_part, stderr_header, stderr_part = result.partition('idf.py stderr:\n')
+        assert stderr_header
+        assert hints_part.startswith('HINT: Compilation failed')
+        assert 'line 299 after the hint' not in hints_part
+        assert '[...truncated...]' in hints_part
+        assert "required by component 'my_driver'" in stderr_part
+        assert '[...truncated...]' not in stderr_part
+        assert result.endswith(f'cmake failed with exit code -9\n{_LOG_FILES_NOTE}')
+
+    def test_stderr_with_only_a_hint_omits_empty_stderr_section(
+        self, mcp_ext: tuple[types.ModuleType, _MockMCPServer]
+    ) -> None:
+        mod, _ = mcp_ext
+        result = mod.idf_py_failure_output(_failed_run('', _MISSING_COMPONENT_HINT))
+
+        assert 'idf.py stderr:' not in result
+        assert result == _MISSING_COMPONENT_HINT.rstrip('\n')
 
     def test_long_stderr_keeps_its_end(self, mcp_ext: tuple[types.ModuleType, _MockMCPServer]) -> None:
         # parttool.py runs several times during configuration and prints its traceback each time.
