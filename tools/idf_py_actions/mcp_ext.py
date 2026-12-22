@@ -5,6 +5,7 @@ import json
 import locale
 import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -76,6 +77,10 @@ MONITOR_SCRIPT_COMMANDS = frozenset({'expect', 'send', 'sleep', 'reset', 'bootlo
 # Size limit for text embedded directly in a tool result, in characters. Serial
 # output belongs in the log file, not in the agent's context.
 MONITOR_TAIL_CHARS = 1500
+# Size limit for each line of idf.py output in a failure result, in characters. Lines that run
+# to kilobytes have their message at the start: a C++ error followed by template types, the
+# FAILED line of a CMake re-run followed by paths, cmakev2's list of available components.
+IDF_PY_LINE_CHARS = 500
 
 
 def _is_valid_project_dir(directory: str) -> bool:
@@ -264,6 +269,136 @@ def _monitor_project_args(baud: str | int | None, launch_dir: str, args: Propert
     return extra
 
 
+def _trim_note_chains(lines: list[str]) -> list[str]:
+    """Keep only the last note of each chain of GCC notes, the one pointing at the user's code.
+
+    For an error inside a macro such as ESP_LOGI() or a template such as std::set, GCC
+    adds a note for every level the error passed through: first inside the header, last
+    at the line in the user's file. Each note comes with its source and caret lines.
+    """
+    CHAIN_NOTE_RE = re.compile(r'.*(: note: in (definition|expansion) of macro |:\d+:\d+:   required from )')
+    SOURCE_LINE_RE = re.compile(r' *\d* \|')
+    kept: list[str] = []
+    # Index of the previous note in kept. Any line other than its source lines resets it.
+    previous_note_index = None
+    for line in lines:
+        if CHAIN_NOTE_RE.match(line):
+            if previous_note_index is not None:
+                # Another note follows, so the previous one was not the last of its chain.
+                del kept[previous_note_index:]
+            previous_note_index = len(kept)
+        elif not SOURCE_LINE_RE.match(line):
+            previous_note_index = None
+        kept.append(line)
+    return kept
+
+
+def _cut_long_lines(lines: list[str]) -> str:
+    """Join the lines, cutting each one longer than IDF_PY_LINE_CHARS and marking the cut with ' ...'."""
+    return '\n'.join(f'{line[:IDF_PY_LINE_CHARS]} ...' if len(line) > IDF_PY_LINE_CHARS else line for line in lines)
+
+
+def _ninja_failures(lines: list[str]) -> str:
+    """Return ninja's FAILED blocks from idf.py stdout, shortened for the agent.
+
+    Returns up to BLOCKS_SHOWN blocks of at most BLOCK_CHARS characters each, then a count
+    of the blocks left out. A block is the FAILED line and the output of the failed command,
+    with GCC's macro and template notes trimmed and every line cut to IDF_PY_LINE_CHARS. The
+    command line is dropped: it is the full compiler or linker call, several KB of flags and
+    include paths that do not help to fix the error.
+    """
+    # One C++ template error can exceed 100 KB, and a broken header fails every file including it.
+    BLOCK_CHARS = 3000
+    BLOCKS_SHOWN = 3
+    # A failed step is printed as 'FAILED: <outputs>', the command line and the command's
+    # output, which ends at ninja's next line.
+    NINJA_BLOCK_END_RE = re.compile(r'\[\d+/\d+\] |FAILED: |ninja: ')
+    failed_at = [i for i, line in enumerate(lines) if line.startswith('FAILED: ')]
+    blocks = []
+    for i in failed_at[:BLOCKS_SHOWN]:
+        end = next((j for j in range(i + 2, len(lines)) if NINJA_BLOCK_END_RE.match(lines[j])), len(lines))
+        # Keep the FAILED line and the command's output, without the command line.
+        block = _cut_long_lines([lines[i], *_trim_note_chains(lines[i + 2 : end])])
+        if len(block) > BLOCK_CHARS:
+            # The first error is usually the root cause; later ones follow from it.
+            cut = block.rfind('\n', 0, BLOCK_CHARS)
+            block = f'{block[:cut]}\n[...truncated...]'
+        blocks.append(block)
+    if len(failed_at) > BLOCKS_SHOWN:
+        blocks.append(f'[...{len(failed_at) - BLOCKS_SHOWN} more failed steps...]')
+    return '\n'.join(blocks)
+
+
+def _stdout_hints(lines: list[str]) -> list[str]:
+    """Return the hints from idf.py stdout outside failed steps, each with its continuation lines.
+
+    In interactive mode, as in the flash step of idf.py flash, idf.py prints a hint right after
+    the line it matched, so the hint can be inside a failed step. Such a hint is returned with
+    the step by _ninja_failures().
+    """
+    # Most hints come at the end, but the component manager prints one amid CMake's output,
+    # on the line of the dots it prints for the components it solved.
+    HINT_START_RE = re.compile(r'\.*HINT: ')
+    HINT_END_RE = re.compile(r'\[\d+/\d+\] |FAILED: |ninja: |-- ')
+    # A failed step runs from its FAILED line to ninja's next line.
+    STEP_END_RE = re.compile(r'\[\d+/\d+\] |ninja: ')
+    hints: list[str] = []
+    in_hint = False
+    in_step = False
+    for line in lines:
+        if line.startswith('FAILED: '):
+            in_step = True
+        elif STEP_END_RE.match(line):
+            in_step = False
+        if HINT_START_RE.match(line) and not in_step:
+            in_hint = True
+            line = line.lstrip('.')
+        elif HINT_END_RE.match(line):
+            in_hint = False
+        if in_hint:
+            hints.append(line)
+    return hints
+
+
+def _split_stderr_hints(lines: list[str]) -> tuple[list[str], list[str]]:
+    """Separate idf.py HINT: blocks from the rest of stderr so tail() does not drop errors for hints.
+
+    RunTool writes idf.py hints to stderr with yellow_print() after the tool's own stderr and
+    right before FatalError. Leaving a multi-line hint at the end of stderr lets it eat into
+    STDERR_CHARS and push out the start of the error.
+    """
+    # A hint runs until idf.py's trailing '<tool> failed with exit code N' line (with or without
+    # 'ERROR: ') or the start of another stderr diagnostic (as in interactive mode).
+    HINT_END_RE = re.compile(
+        r'ERROR: |WARNING: |CMake (?:Error|Warning)|Traceback |A fatal error occurred:'
+        r'|ninja: |FAILED: |.+ failed with exit code -?\d+$'
+    )
+    stderr_lines: list[str] = []
+    hint_lines: list[str] = []
+    in_hint = False
+    for line in lines:
+        if line.startswith('HINT: '):
+            in_hint = True
+        elif in_hint and HINT_END_RE.match(line):
+            in_hint = False
+        if in_hint:
+            hint_lines.append(line)
+        else:
+            stderr_lines.append(line)
+    return stderr_lines, hint_lines
+
+
+def _format_hints(hints: list[str]) -> str:
+    """Shorten collected hint lines to IDF_PY_LINE_CHARS per line and HINTS_CHARS total."""
+    # A hint takes the lines after it up to the next end marker, and those can be any output.
+    HINTS_CHARS = 3000
+    text = _cut_long_lines(hints).rstrip('\n')
+    if len(text) > HINTS_CHARS:
+        cut = text.rfind('\n', 0, HINTS_CHARS)
+        text = f'{text[:cut]}\n[...truncated...]'
+    return text
+
+
 def resolve_default_project_dir(launch_dir: str) -> str | None:
     """
     Returns the first valid ESP-IDF project directory from the server's launch
@@ -385,6 +520,57 @@ def tail(text: str, limit: int) -> str:
     return f'[...truncated...]\n{text[-limit:]}'
 
 
+def idf_py_failure_output(result: subprocess.CompletedProcess[str]) -> str:
+    """Describe a failed idf.py run for the agent, without the bulk of the build output.
+
+    Returns, each part only if present:
+    - shortened failed ninja steps from stdout,
+    - hints idf.py printed on stdout or stderr outside the failed steps,
+    - the rest of stderr, where CMake, esptool and Make report errors, with every line cut to
+      IDF_PY_LINE_CHARS and then cut to its last STDERR_CHARS characters,
+    - a closing note naming the idf.py log files that hold the full output.
+    If none is present, returns a line with idf.py's exit code.
+    """
+    # A Python tool run several times can print the same traceback each time.
+    STDERR_CHARS = 3000
+    # idf.py's last stderr line is '<tool> failed with exit code 1, output of the
+    # command is in the <stderr log> and <stdout log>' (with or without 'ERROR: ').
+    # The paths move to the closing note.
+    LOG_FILES_RE = re.compile(
+        r', output of the command is in the (?P<stderr>.+idf_py_stderr_output_\d+)'
+        r' and (?P<stdout>.+idf_py_stdout_output_\d+)$'
+    )
+    # With FORCE_COLOR or TTY_COMPATIBLE in the environment, idf.py colours its own lines,
+    # such as 'HINT:' and 'ERROR:', even though its output is captured.
+    ANSI_ESCAPE_RE = re.compile(r'\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])')
+    # yellow_print() writes '\x1b[0;33mHINT: ...' without a leading newline; if the tool's
+    # stderr lacked a final newline, preserve that boundary before stripping ANSI codes.
+    STDERR_HINT_JOIN_RE = re.compile(r'([^\n])\x1B\[[0-9;]*m(?=HINT:)')
+    lines = ANSI_ESCAPE_RE.sub('', decode_stream(result.stdout)).splitlines()
+    raw_stderr = STDERR_HINT_JOIN_RE.sub(r'\1\n', decode_stream(result.stderr))
+    stderr = ANSI_ESCAPE_RE.sub('', raw_stderr).strip()
+    if log_files := LOG_FILES_RE.search(stderr):
+        # Leaves '<tool> failed with exit code 1' (or 'ERROR: <tool> failed with exit code 1').
+        stderr = stderr[: log_files.start()]
+    stderr_lines, stderr_hints = _split_stderr_hints(stderr.splitlines())
+    parts = []
+    if failures := _ninja_failures(lines):
+        parts.append(f'Failed build steps:\n{failures}')
+    if hints := _format_hints(_stdout_hints(lines) + stderr_hints):
+        parts.append(hints)
+    if stderr_text := tail(_cut_long_lines(stderr_lines), STDERR_CHARS):
+        # Lines are cut first, so that one long line cannot push out the error printed before it.
+        parts.append(f'idf.py stderr:\n{stderr_text}')
+    if log_files:
+        parts.append(
+            'If the output above does not explain the failure, the full idf.py output is in '
+            f'{log_files["stdout"]} and {log_files["stderr"]}.'
+        )
+    if not parts:
+        return f'idf.py failed with exit code {result.returncode}, without a failed step, hint or stderr in its output.'
+    return '\n'.join(parts)
+
+
 def _run_cmd(cmd: list[str]) -> subprocess.CompletedProcess[str]:
     """Run a tool handler's command and capture its output as text.
 
@@ -393,7 +579,17 @@ def _run_cmd(cmd: list[str]) -> subprocess.CompletedProcess[str]:
     Tool output is not guaranteed to be UTF-8, and a strict decode would lose
     the exit code, so undecodable bytes are replaced.
     """
-    return subprocess.run(cmd, capture_output=True, text=True, errors='replace', stdin=subprocess.DEVNULL)
+    return subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        errors='replace',
+        stdin=subprocess.DEVNULL,
+        # The server's environment, with ninja's default status format, which
+        # _ninja_failures() relies on, and unbuffered output, which keeps idf.py's
+        # lines in order with ninja's.
+        env={**os.environ, 'NINJA_STATUS': '[%f/%t] ', 'PYTHONUNBUFFERED': '1'},
+    )
 
 
 def action_extensions(base_actions: dict, project_path: str) -> dict:
@@ -467,8 +663,9 @@ def action_extensions(base_actions: dict, project_path: str) -> dict:
                     print('INFO: Build successful', file=sys.stderr)
                     return 'Successfully built project'
                 else:
-                    print(f'ERROR: Build failed: {result.stderr}', file=sys.stderr)
-                    return f'Build failed: {result.stderr}'
+                    output = idf_py_failure_output(result)
+                    print(f'ERROR: Build failed:\n{output}', file=sys.stderr)
+                    return f'Build failed:\n{output}'
             except Exception as e:
                 print(f'ERROR: Build failed: {str(e)}', file=sys.stderr)
                 return f'Build failed: {str(e)}'
@@ -508,8 +705,9 @@ def action_extensions(base_actions: dict, project_path: str) -> dict:
                     print(f'INFO: Target set to: {target}', file=sys.stderr)
                     return f'Target set to: {target}'
                 else:
-                    print(f'ERROR: Failed to set target: {result.stderr}', file=sys.stderr)
-                    return f'Failed to set target: {result.stderr}'
+                    output = idf_py_failure_output(result)
+                    print(f'ERROR: Failed to set target:\n{output}', file=sys.stderr)
+                    return f'Failed to set target:\n{output}'
             except Exception as e:
                 print(f'ERROR: Failed to set target: {str(e)}', file=sys.stderr)
                 return f'Error setting target: {str(e)}'
@@ -551,8 +749,9 @@ def action_extensions(base_actions: dict, project_path: str) -> dict:
                     print('INFO: Flash successful', file=sys.stderr)
                     return f'Successfully flashed project{" to port " + port if port else ""}'
                 else:
-                    print(f'ERROR: Flash failed: {result.stderr}', file=sys.stderr)
-                    return f'Flash failed: {result.stderr}'
+                    output = idf_py_failure_output(result)
+                    print(f'ERROR: Flash failed:\n{output}', file=sys.stderr)
+                    return f'Flash failed:\n{output}'
             except Exception as e:
                 print(f'ERROR: Flash failed: {str(e)}', file=sys.stderr)
                 return f'Error flashing: {str(e)}'
@@ -717,9 +916,9 @@ def action_extensions(base_actions: dict, project_path: str) -> dict:
                     print(f'INFO: Project "{name}" created at {project_path_new}', file=sys.stderr)
                     return f'Project "{name}" created at {project_path_new}'
                 else:
-                    output = result.stderr or result.stdout
-                    print(f'ERROR: Failed to create project: {output}', file=sys.stderr)
-                    return f'Failed to create project "{name}": {output}'
+                    output = idf_py_failure_output(result)
+                    print(f'ERROR: Failed to create project:\n{output}', file=sys.stderr)
+                    return f'Failed to create project "{name}":\n{output}'
             except Exception as e:
                 print(f'ERROR: Failed to create project: {str(e)}', file=sys.stderr)
                 return f'Failed to create project "{name}": {str(e)}'
@@ -752,8 +951,9 @@ def action_extensions(base_actions: dict, project_path: str) -> dict:
                     print('INFO: Project cleaned successfully', file=sys.stderr)
                     return 'Project cleaned successfully'
                 else:
-                    print(f'ERROR: Clean failed: {result.stderr}', file=sys.stderr)
-                    return f'Clean failed: {result.stderr}'
+                    output = idf_py_failure_output(result)
+                    print(f'ERROR: Clean failed:\n{output}', file=sys.stderr)
+                    return f'Clean failed:\n{output}'
             except Exception as e:
                 print(f'ERROR: Error cleaning: {str(e)}', file=sys.stderr)
                 return f'Error cleaning: {str(e)}'
