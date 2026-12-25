@@ -19,6 +19,9 @@ endif()
 
 set(srcs "cpu.c" "port/${IDF_TARGET}/esp_cpu_intr.c" "esp_memory_utils.c" "port/${IDF_TARGET}/cpu_region_protect.c"
          "mspi/esp_mspi_align/esp_mspi_align.c")
+if(CONFIG_SOC_MODEM_CLOCK_SUPPORTED)
+    list(APPEND srcs "modem/modem_init.c")
+endif()
 if(NOT non_os_build)
     list(APPEND srcs "esp_clk.c"
                      "clk_ctrl_os.c"

@@ -72,6 +72,7 @@
 #define SOC_MODEM_CLOCK_SUPPORTED       1
 #define SOC_REG_I2C_SUPPORTED           1
 // #define SOC_PHY_SUPPORTED               1
+#define SOC_MODEM_DOMAIN_RESET_WITH_CHIP_RESET  1
 #define SOC_PCNT_SUPPORTED              1
 // #define SOC_MCPWM_SUPPORTED             1    //TODO: [ESP32H21] IDF-11601
 #define SOC_TWAI_SUPPORTED              1

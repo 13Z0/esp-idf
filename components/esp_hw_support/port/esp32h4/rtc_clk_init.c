@@ -18,11 +18,11 @@
 #include "esp_private/esp_pmu.h"
 #include "hal/clk_tree_ll.h"
 #include "hal/pmu_ll.h"
-#include "soc/pmu_reg.h"
 #if SOC_MODEM_CLOCK_SUPPORTED
 #include "hal/modem_syscon_ll.h"
 #include "hal/modem_lpcon_ll.h"
 #endif
+#include "soc/pmu_reg.h"
 #include "pmu_param.h"
 
 ESP_HW_LOG_ATTR_TAG(TAG, "rtc_clk_init");
