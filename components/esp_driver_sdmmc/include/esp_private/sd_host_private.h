@@ -38,11 +38,7 @@ extern "C" {
 #define SD_HOST_SDMMC_MEM_ALLOC_CAPS         MALLOC_CAP_DEFAULT
 #endif
 
-#if SOC_SDMMC_PSRAM_DMA_CAPABLE
-#define SD_HOST_SDMMC_DMA_ALLOC_CAPS         MALLOC_CAP_DEFAULT | MALLOC_CAP_DMA
-#else
 #define SD_HOST_SDMMC_DMA_ALLOC_CAPS         (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT | MALLOC_CAP_DMA)
-#endif
 
 #if !SOC_RCC_IS_INDEPENDENT
 // Reset and Clock Control registers are mixing with other peripherals, so we need to use a critical section
