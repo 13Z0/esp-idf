@@ -50,3 +50,5 @@ Bluedroid
         - Field ``sbc, m12, m24 and atrac`` is removed and replaced by ``sbc_info, m12_info, m24_info and atrc_info`` in structure ``esp_a2d_mcc_t``.
 
         - Macro ``ESP_A2D_SBC_CIE_ALLOC_MTHD_SRN`` is renamed to ``ESP_A2D_SBC_CIE_ALLOC_MTHD_SNR``. The old macro is kept for backward compatibility, but it is deprecated and will emit a compile-time warning.
+
+        - ``esp_a2d_sink_register_stream_endpoint()`` and ``esp_a2d_source_register_stream_endpoint()`` return ``ESP_ERR_NOT_SUPPORTED`` when ``CONFIG_BT_A2DP_USE_EXTERNAL_CODEC`` is disabled, because the stream endpoints then come from the internal SBC codec. ``esp_a2d_sink_register_audio_data_callback()`` returns ``ESP_ERR_NOT_SUPPORTED`` in the same configuration. When the external codec is enabled, ``esp_a2d_sink_register_data_callback()`` and ``esp_a2d_source_register_data_callback()`` return ``ESP_ERR_NOT_SUPPORTED``.

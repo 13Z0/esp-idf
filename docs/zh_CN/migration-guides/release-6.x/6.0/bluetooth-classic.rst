@@ -50,3 +50,5 @@ Bluedroid
         - 结构体 ``esp_a2d_mcc_t`` 中的字段 ``sbc, m12, m24, atrac`` 被移除并由字段 ``bc_info, m12_info, m24_info , atrc_info`` 替代。
 
         - 宏 ``ESP_A2D_SBC_CIE_ALLOC_MTHD_SRN`` 更名为 ``ESP_A2D_SBC_CIE_ALLOC_MTHD_SNR``。旧宏为兼容保留，但已废弃，使用时会产生编译期告警。
+
+        - 未启用 ``CONFIG_BT_A2DP_USE_EXTERNAL_CODEC`` 时，``esp_a2d_sink_register_stream_endpoint()`` 和 ``esp_a2d_source_register_stream_endpoint()`` 返回 ``ESP_ERR_NOT_SUPPORTED``，此时流端点由内部 SBC 编解码器提供。同一配置下，``esp_a2d_sink_register_audio_data_callback()`` 也返回 ``ESP_ERR_NOT_SUPPORTED``。启用外部编解码器时，``esp_a2d_sink_register_data_callback()`` 和 ``esp_a2d_source_register_data_callback()`` 返回 ``ESP_ERR_NOT_SUPPORTED``。
