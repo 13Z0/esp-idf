@@ -10,3 +10,15 @@ components/freertos/test_apps/orig_inc_path:
   enable:
     - if: IDF_TARGET in ["esp32"]
       reason: The feature only depends on the build system, nothing target-specific that needs to be tested
+
+components/freertos/test_apps/task_self_delete:
+  supported_toolchains: [gcc, clang]
+  enable:
+    - if: IDF_TARGET in ["esp32", "esp32s2", "esp32s3"]
+      reason: Clang -O2 on Xtensa unicore is required to exercise the self-delete yield path
+  disable:
+    - if: IDF_TOOLCHAIN == "clang" and CONFIG_NAME != "clang"
+    - if: IDF_TOOLCHAIN != "clang" and CONFIG_NAME != "default"
+  depends_components:
+    - freertos
+    - xtensa
